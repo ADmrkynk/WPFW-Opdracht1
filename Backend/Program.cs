@@ -39,23 +39,26 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.CanEditPortfolio, policy =>
         policy.RequireRole(Roles.Editor, Roles.Admin));
 
-
 var app = builder.Build();
 
-// Zorg ervoor dat de database en tabellen automatisch worden aangemaakt via EF Core EnsureCreated
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<PortfolioDb>();
-    try
+using var scope = app.Services.CreateScope();
+
+var db = scope.ServiceProvider.GetRequiredService<PortfolioDb>();
+try {
+    if (db.Database.IsRelational())
+    {
+        db.Database.Migrate();
+    }
+    else
     {
         db.Database.EnsureCreated();
     }
-    catch (Exception ex)
-    {
-        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "Kon geen verbinding maken met SQL Server tijdens EnsureCreated. Controleer de connection string in appsettings.json.");
-    }
+} catch (Exception ex) {
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    logger.LogError(ex, "Kon geen verbinding maken met SQL Server tijdens Migrate. Controleer de connection string in appsettings.json.");
 }
+
+await DbSeeder.SeedAsync(app.Services, app.Configuration);
 
 // Swagger UI configureren
 if (app.Environment.IsDevelopment())
@@ -66,7 +69,12 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapAuthEndpoints();
 app.MapProjectEndpoints();
 app.MapBlogPostEndpoints();
 
 app.Run();
+public partial class Program { }
