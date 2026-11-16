@@ -7,5 +7,6 @@ public class Project
     public string Description {get; set;} = string.Empty;
     public string Category {get; set;} = string.Empty; 
     public string GitHubUrl {get; set;} = string.Empty;
+    public string? ImageUrl { get; set; }
     public DateTime CreatedDate {get; set;} = DateTime.UtcNow;
 }

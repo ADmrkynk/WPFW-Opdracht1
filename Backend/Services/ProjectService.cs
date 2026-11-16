@@ -18,7 +18,7 @@ public class ProjectService : IProjectService
     {
         return await _db.Projects
             .AsNoTracking()
-            .Select(p => new ProjectDto(p.Id, p.Title, p.Description, p.Category, p.GitHubUrl, p.CreatedDate))
+            .Select(p => new ProjectDto(p.Id, p.Title, p.Description, p.Category, p.GitHubUrl, p.CreatedDate, p.ImageUrl))
             .ToListAsync(ct);
     }
 
@@ -27,7 +27,7 @@ public class ProjectService : IProjectService
         return await _db.Projects
             .AsNoTracking()
             .Where(p => p.Id == id)
-            .Select(p => new ProjectDto(p.Id, p.Title, p.Description, p.Category, p.GitHubUrl, p.CreatedDate))
+            .Select(p => new ProjectDto(p.Id, p.Title, p.Description, p.Category, p.GitHubUrl, p.CreatedDate, p.ImageUrl))
             .FirstOrDefaultAsync(ct);
     }
 
@@ -39,13 +39,14 @@ public class ProjectService : IProjectService
             Description = dto.Description,
             Category = dto.Category,
             GitHubUrl = dto.GitHubUrl,
+            ImageUrl = dto.ImageUrl,
             CreatedDate = DateTime.UtcNow
         };
 
         _db.Projects.Add(project);
         await _db.SaveChangesAsync(ct);
 
-        return new ProjectDto(project.Id, project.Title, project.Description, project.Category, project.GitHubUrl, project.CreatedDate);
+        return new ProjectDto(project.Id, project.Title, project.Description, project.Category, project.GitHubUrl, project.CreatedDate, project.ImageUrl);
     }
 
     public async Task<bool> UpdateAsync(int id, UpdateProjectDto dto, CancellationToken ct = default)
@@ -60,6 +61,7 @@ public class ProjectService : IProjectService
         project.Description = dto.Description;
         project.Category = dto.Category;
         project.GitHubUrl = dto.GitHubUrl;
+        project.ImageUrl = dto.ImageUrl;
 
         await _db.SaveChangesAsync(ct);
         return true;

@@ -6,20 +6,23 @@ public record ProjectDto(
     string Description,
     string Category,
     string GitHubUrl,
-    DateTime CreatedDate
+    DateTime CreatedDate,
+    string? ImageUrl = null
 );
 
 public record CreateProjectDto(
     string Title,
     string Description,
     string Category,
-    string GitHubUrl
+    string GitHubUrl,
+    string? ImageUrl = null
 );
 
 public record UpdateProjectDto (
     string Title,
     string Description,
     string Category,
-    string GitHubUrl
+    string GitHubUrl,
+    string? ImageUrl = null
 );
 
