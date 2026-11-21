@@ -73,4 +73,79 @@ public class ProjectEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
+
+    [Theory]
+    [InlineData("editor@test.local", "Editor123!")]
+    [InlineData("admin@test.local", "Admin123!")]
+    public async Task CreateProject_AsEditorOrAdmin_CreatesAndPersistsProject(string email, string password)
+    {
+        // Arrange
+        var client = await _factory.CreateAuthenticatedClientAsync(email, password);
+        var dto = new CreateProjectDto("Portfolio API", "Beveiligd project", "Backend", "https://github.com/test");
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/projects", dto);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<ProjectDto>();
+        Assert.NotNull(created);
+        Assert.Equal("Portfolio API", created.Title);
+
+        var getResponse = await client.GetAsync($"/api/projects/{created.Id}");
+        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateProject_AsEditor_UpdatesExistingProject()
+    {
+        // Arrange
+        var client = await _factory.CreateAuthenticatedClientAsync("editor@test.local", "Editor123!");
+        var createRes = await client.PostAsJsonAsync("/api/projects",
+            new CreateProjectDto("Oude Titel", "Oude desc", "Web", "https://github.com/oud"));
+        var created = await createRes.Content.ReadFromJsonAsync<ProjectDto>();
+
+        var updateDto = new UpdateProjectDto("Nieuwe Titel", "Nieuwe desc", "API", "https://github.com/nieuw");
+
+        // Act
+        var updateRes = await client.PutAsJsonAsync($"/api/projects/{created!.Id}", updateDto);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, updateRes.StatusCode);
+        var fetched = await client.GetFromJsonAsync<ProjectDto>($"/api/projects/{created.Id}");
+        Assert.Equal("Nieuwe Titel", fetched!.Title);
+    }
+
+    [Fact]
+    public async Task UpdateProject_UnknownId_ReturnsNotFound()
+    {
+        // Arrange
+        var client = await _factory.CreateAuthenticatedClientAsync("editor@test.local", "Editor123!");
+        var updateDto = new UpdateProjectDto("Titel", "Desc", "API", "https://github.com/x");
+
+        // Act
+        var response = await client.PutAsJsonAsync("/api/projects/99999", updateDto);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteProject_AsAdmin_RemovesProject()
+    {
+        // Arrange
+        var client = await _factory.CreateAuthenticatedClientAsync("admin@test.local", "Admin123!");
+        var createRes = await client.PostAsJsonAsync("/api/projects",
+            new CreateProjectDto("Te verwijderen", "Desc", "Web", "https://github.com/del"));
+        var created = await createRes.Content.ReadFromJsonAsync<ProjectDto>();
+
+        // Act
+        var deleteRes = await client.DeleteAsync($"/api/projects/{created!.Id}");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, deleteRes.StatusCode);
+        var getRes = await client.GetAsync($"/api/projects/{created.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, getRes.StatusCode);
+    }
 }
+
