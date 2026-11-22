@@ -1,6 +1,6 @@
-# WPFW - Portfolio Backend (Opdracht 3)
+# WPFW - Portfolio Backend (Opdracht 4)
 
-Backend Web API voor het persoonlijke portfolio, gebouwd met **ASP.NET Core Web API**, **Entity Framework Core (EF Core)** en **SQL Server**.
+Backend Web API voor het persoonlijke portfolio, gebouwd met **ASP.NET Core Web API**, **Entity Framework Core (EF Core)**, **ASP.NET Core Identity**, **SQL Server** en **xUnit**.
 
 ---
 
@@ -8,7 +8,9 @@ Backend Web API voor het persoonlijke portfolio, gebouwd met **ASP.NET Core Web 
 
 * **.NET Versie:** .NET 10.0 (C# 13)
 * **Framework:** ASP.NET Core Web API (Minimal API)
+* **Authenticatie & Autorisatie:** ASP.NET Core Identity (cookie-authenticatie & RBAC policies)
 * **ORM:** Entity Framework Core 10 (`Microsoft.EntityFrameworkCore.SqlServer`)
+* **Testen:** xUnit + `WebApplicationFactory<Program>` + EF Core InMemory (`Backend.Tests`)
 * **Documentatie & Testing:** Swagger UI (`Swashbuckle.AspNetCore`)
 * **Database:** Microsoft SQL Server
 
@@ -18,26 +20,38 @@ Backend Web API voor het persoonlijke portfolio, gebouwd met **ASP.NET Core Web 
 
 Voor deze opdracht is gekozen voor de **Minimal API** stijl, gecombineerd met een duidelijke **gelaagde architectuur (Separation of Concerns)**.
 
-### Structuur van het project (`/Backend`)
+### Structuur van de solution (`Portfolio.sln`)
 
 ```text
-Backend/
-├── Data/
-│   └── PortfolioDb.cs            # EF Core DbContext met DbSets voor Projects en BlogPosts
-├── DTOs/
-│   ├── ProjectDtos.cs            # Invoer- (Create/Update) en Uitvoer-DTO's voor Projects
-│   └── BlogPostDtos.cs           # Invoer- (Create/Update) en Uitvoer-DTO's voor BlogPosts
-├── Endpoints/
-│   ├── ProjectEndpoints.cs       # Minimal API route definitions & HTTP-afhandeling (/api/projects)
-│   └── BlogPostEndpoints.cs      # Minimal API route definitions & HTTP-afhandeling (/api/blogposts)
-├── Models/
-│   ├── Project.cs                # EF Core database entiteit voor Projecten
-│   └── BlogPost.cs               # EF Core database entiteit voor Blogberichten
-├── Services/
-│   ├── IProjectService.cs & ProjectService.cs       # Bedrijfslogica en DTO-mapping
-│   └── IBlogPostService.cs & BlogPostService.cs    # Bedrijfslogica en DTO-mapping
-├── appsettings.json              # Configuratie inclusief ConnectionString
-└── Program.cs                    # Dependency Injection, Middleware en startup
+├── Backend/
+│   ├── Auth/
+│   │   └── Policies.cs           # Constanten voor rollen (Gast, Editor, Admin) en policy
+│   ├── Data/
+│   │   ├── PortfolioDb.cs        # IdentityDbContext<User> met Projects, BlogPosts en Identity-tabellen
+│   │   └── DbSeeder.cs           # Seedt rollen en (optioneel via user-secrets) lokale testaccounts
+│   ├── DTOs/
+│   │   ├── AuthDtos.cs           # RegisterRequest & LoginRequest
+│   │   ├── ProjectDtos.cs        # Invoer- (Create/Update) en Uitvoer-DTO's voor Projects
+│   │   └── BlogPostDtos.cs       # Invoer- (Create/Update) en Uitvoer-DTO's voor BlogPosts
+│   ├── Endpoints/
+│   │   ├── AuthEndpoints.cs      # /auth/register, /auth/login, /auth/logout, /auth/me
+│   │   ├── ProjectEndpoints.cs   # /api/projects (GET publiek; POST/PUT/DELETE met policy)
+│   │   └── BlogPostEndpoints.cs  # /api/blogposts (GET publiek; POST/PUT/DELETE met policy)
+│   ├── Migrations/               # EF Core migraties inclusief ASP.NET Core Identity-tabellen
+│   ├── Models/
+│   │   ├── User.cs               # IdentityUser-extensie voor gebruikersaccounts
+│   │   ├── Project.cs            # EF Core database entiteit voor Projecten
+│   │   └── BlogPost.cs           # EF Core database entiteit voor Blogberichten
+│   ├── Services/
+│   │   ├── IProjectService.cs & ProjectService.cs       # Bedrijfslogica en DTO-mapping
+│   │   └── IBlogPostService.cs & BlogPostService.cs    # Bedrijfslogica en DTO-mapping
+│   ├── appsettings.json          # Configuratie inclusief ConnectionString
+│   └── Program.cs                # DI, Identity, Cookie-config, Policies, Middleware en startup
+└── Backend.Tests/
+    ├── CustomWebApplicationFactory.cs  # Geïsoleerde InMemory testserver & test-seeders
+    ├── AuthTests.cs                    # HTTP-integratietesten voor registratie, login en /auth/me
+    ├── ProjectEndpointsTests.cs        # HTTP-integratietesten voor alle 5 Project-CRUD-routes
+    └── BlogPostEndpointsTests.cs       # HTTP-integratietesten voor alle 5 BlogPost-CRUD-routes
 ```
 
 ### Verantwoordelijkheden per laag
@@ -69,49 +83,18 @@ De connection string staat geconfigureerd in `Backend/appsettings.json`:
   "DefaultConnection": "Server=localhost,1433;Database=PortfolioDb;User Id=sa;Password=YourStrong@Passw0rd;TrustServerCertificate=True"
   ```
 
-### 2. Database Aanmaken (`EnsureCreated`)
-Bij het opstarten van de backend in `Program.cs` wordt de database automatisch aangemaakt via EF Core's `Database.EnsureCreated()`:
-```csharp
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<PortfolioDb>();
-    db.Database.EnsureCreated();
-}
-```
-Hierdoor hoeven er geen handmatige migraties te worden uitgevoerd; de tabellen `Projects` en `BlogPosts` worden automatisch aangemaakt zodra een geldige verbinding met SQL Server beschikbaar is.
+### 2. Identity-migraties toepassen
+De database wordt bijgewerkt met **EF Core Migrations** (zodat zowel `Projects`/`BlogPosts` als de `AspNet...`-tabellen van Identity worden aangemaakt):
 
----
-
-##  Applicatie Starten
-
-1. Navigeer naar de `Backend` map:
+1. Ga naar de `Backend`-map:
    ```bash
    cd Backend
    ```
-2. Start de Web API:
+2. Pas de migraties toe op SQL Server:
    ```bash
-   dotnet run
+   dotnet ef database update
    ```
-3. Open je browser en ga naar de interactieve Swagger UI:
-   ```text
-   http://localhost:5009/swagger
-   ```
-   *(of https://localhost:7107/swagger)*
+   *(Bij het starten van de API roept `Program.cs` op relationele databases ook automatisch `db.Database.Migrate()` aan.)*
 
 ---
 
-## Beschikbare API Endpoints
-
-### Projecten (`/api/projects`)
-* `GET /api/projects` - Haal alle projecten op (retourneert `IReadOnlyList<ProjectDto>`)
-* `GET /api/projects/{id}` - Haal één project op via ID (retourneert `200 OK` of `404 Not Found`)
-* `POST /api/projects` - Maak een nieuw project aan (ontvangt `CreateProjectDto`, retourneert `201 Created`)
-* `PUT /api/projects/{id}` - Wijzig een bestaand project (ontvangt `UpdateProjectDto`, retourneert `204 NoContent` of `404 Not Found`)
-* `DELETE /api/projects/{id}` - Verwijder een project (retourneert `204 NoContent` of `404 Not Found`)
-
-### Blogposts (`/api/blogposts`)
-* `GET /api/blogposts` - Haal alle blogposts op (retourneert `IReadOnlyList<BlogPostDto>`)
-* `GET /api/blogposts/{id}` - Haal één blogpost op via ID (retourneert `200 OK` of `404 Not Found`)
-* `POST /api/blogposts` - Maak een nieuw blogbericht aan (ontvangt `CreateBlogPostDto`, retourneert `201 Created`)
-* `PUT /api/blogposts/{id}` - Wijzig een blogbericht (ontvangt `UpdateBlogPostDto`, retourneert `204 NoContent` of `404 Not Found`)
-* `DELETE /api/blogposts/{id}` - Verwijder een blogbericht (retourneert `204 NoContent` of `404 Not Found`)
