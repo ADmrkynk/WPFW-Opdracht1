@@ -98,3 +98,71 @@ De database wordt bijgewerkt met **EF Core Migrations** (zodat zowel `Projects`/
 
 ---
 
+## Authenticatie, Rollen & Lokale Testgebruikers
+
+De API gebruikt **ASP.NET Core Identity** met cookie-authenticatie en drie rollen: `Gast`, `Editor` en `Admin`.
+
+* **Gewone gebruiker (`Gast`):** Registreer via `POST /auth/register` (of via Swagger). Elke nieuw geregistreerde gebruiker krijgt automatisch alleen de rol `Gast`.
+* **Editor & Admin lokaal beschikbaar maken:** `DbSeeder` maakt bij het opstarten altijd de rollen `Gast`, `Editor` en `Admin` aan. Om lokaal een `Editor`- en `Admin`-account te seeden zonder wachtwoorden in de repository op te slaan, stel je in `Backend/` eenmalig **User Secrets** in:
+  ```bash
+  cd Backend
+  dotnet user-secrets set "Seed:EditorEmail" "editor@portfolio.test"
+  dotnet user-secrets set "Seed:EditorPassword" "<kies-lokaal-wachtwoord>"
+  dotnet user-secrets set "Seed:AdminEmail" "admin@portfolio.test"
+  dotnet user-secrets set "Seed:AdminPassword" "<kies-lokaal-wachtwoord>"
+  ```
+  Start daarna de API met `dotnet run`; de seeder maakt deze accounts automatisch aan en koppelt de bijbehorende rollen.
+* **Let op:** Omdat rollen in de authenticatiecookie staan, moet een gebruiker na een rolwijziging opnieuw inloggen via `POST /auth/login`.
+
+---
+
+##  Applicatie Starten
+
+1. Navigeer naar de `Backend` map:
+   ```bash
+   cd Backend
+   ```
+2. Start de Web API:
+   ```bash
+   dotnet run
+   ```
+3. Open je browser en ga naar de interactieve Swagger UI:
+   ```text
+   http://localhost:5009/swagger
+   ```
+   *(of https://localhost:7107/swagger)*
+
+---
+
+## Testen uitvoeren (`dotnet test`)
+
+De solution bevat een afzonderlijk xUnit-project (`Backend.Tests`) dat via `WebApplicationFactory<Program>` en een geïsoleerde EF Core InMemory-database alle tien CRUD-routes en `/auth/register` + `/auth/login` via HTTP test.
+
+Voer vanuit de hoofdmap van de repository uit:
+```bash
+dotnet test
+```
+
+---
+
+## Beschikbare API Endpoints
+
+### Authenticatie (`/auth`)
+* `POST /auth/register` - Publieke registratie (kent altijd de rol `Gast` toe, retourneert `201 Created` of `400 Bad Request`)
+* `POST /auth/login` - Inloggen met e-mail en wachtwoord (geeft een authenticatiecookie terug, `200 OK` of `401 Unauthorized`)
+* `POST /auth/logout` - Uitloggen (`[Authorize]`, retourneert `200 OK`)
+* `GET /auth/me` - Geeft naam en rollen van de ingelogde gebruiker terug (`[Authorize]`, retourneert `200 OK` of `401 Unauthorized`)
+
+### Projecten (`/api/projects`)
+* `GET /api/projects` - **Publiek:** Haal alle projecten op (`200 OK`)
+* `GET /api/projects/{id}` - **Publiek:** Haal één project op via ID (`200 OK` of `404 Not Found`)
+* `POST /api/projects` - **Alleen `Editor` of `Admin` (`CanEditPortfolio`):** Nieuw project aanmaken (`201 Created`, `401 Unauthorized` of `403 Forbidden`)
+* `PUT /api/projects/{id}` - **Alleen `Editor` of `Admin` (`CanEditPortfolio`):** Bestaand project wijzigen (`204 NoContent`, `404 Not Found`, `401` of `403`)
+* `DELETE /api/projects/{id}` - **Alleen `Editor` of `Admin` (`CanEditPortfolio`):** Project verwijderen (`204 NoContent`, `404 Not Found`, `401` of `403`)
+
+### Blogposts (`/api/blogposts`)
+* `GET /api/blogposts` - **Publiek:** Haal alle blogposts op (`200 OK`)
+* `GET /api/blogposts/{id}` - **Publiek:** Haal één blogpost op via ID (`200 OK` of `404 Not Found`)
+* `POST /api/blogposts` - **Alleen `Editor` of `Admin` (`CanEditPortfolio`):** Nieuw blogbericht aanmaken (`201 Created`, `401 Unauthorized` of `403 Forbidden`)
+* `PUT /api/blogposts/{id}` - **Alleen `Editor` of `Admin` (`CanEditPortfolio`):** Bestaand blogbericht wijzigen (`204 NoContent`, `404 Not Found`, `401` of `403`)
+* `DELETE /api/blogposts/{id}` - **Alleen `Editor` of `Admin` (`CanEditPortfolio`):** Blogbericht verwijderen (`204 NoContent`, `404 Not Found`, `401` of `403`)
