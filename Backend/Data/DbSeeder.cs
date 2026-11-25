@@ -21,7 +21,6 @@ public static class DbSeeder
             }
         }
 
-        // Optioneel: lokaal Editor- en Admin-account aanmaken als ze in user-secrets staan
         await SeedUserIfConfiguredAsync(userManager, configuration["Seed:EditorEmail"], configuration["Seed:EditorPassword"], Roles.Editor);
         await SeedUserIfConfiguredAsync(userManager, configuration["Seed:AdminEmail"], configuration["Seed:AdminPassword"], Roles.Admin);
     }
