@@ -42,36 +42,50 @@ public class BlogPostEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    [Fact] 
-    public async Task CreateBlogPost_Unauthenticated_ReturnsUnauthorized()
+    [Theory]
+    [InlineData("POST", "/api/blogposts")]
+    [InlineData("PUT", "/api/blogposts/1")]
+    [InlineData("DELETE", "/api/blogposts/1")]
+    public async Task WriteEndpoints_Unauthenticated_ReturnsUnauthorized(string method, string url)
     {
-        //Arrange
+        // Arrange
         var client = _factory.CreateClientWithCookies();
-        var dto = new CreateBlogPostDto ("Test Blog", "Inhoud");
+        var request = new HttpRequestMessage(new HttpMethod(method), url);
+        if (method is "POST" or "PUT")
+        {
+            request.Content = JsonContent.Create(new CreateBlogPostDto("Test Blog", "Inhoud"));
+        }
 
-        //Act
-        var response = await client.PostAsJsonAsync("/api/blogposts", dto);
+        // Act
+        var response = await client.SendAsync(request);
 
-        //Assert
+        // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    [Fact]
-    public async Task CreateBlogPost_AsGast_ReturnsForbidden()
+    [Theory]
+    [InlineData("POST", "/api/blogposts")]
+    [InlineData("PUT", "/api/blogposts/1")]
+    [InlineData("DELETE", "/api/blogposts/1")]
+    public async Task WriteEndpoints_AsGast_ReturnsForbidden(string method, string url)
     {
-        //Arrange
+        // Arrange
         var client = _factory.CreateClientWithCookies();
         var email = $"gast_blog_{Guid.NewGuid()}@test.local";
         const string password = "Password123!";
-        await client.PostAsJsonAsync("/auth/register", new {email, password});
-        await client.PostAsJsonAsync("auth/login", new {email, password});
+        await client.PostAsJsonAsync("/auth/register", new { email, password });
+        await client.PostAsJsonAsync("/auth/login", new { email, password });
 
-        var dto = new CreateBlogPostDto ("Gast Blog ", "Mag niet");
+        var request = new HttpRequestMessage(new HttpMethod(method), url);
+        if (method is "POST" or "PUT")
+        {
+            request.Content = JsonContent.Create(new CreateBlogPostDto("Gast Blog", "Mag niet"));
+        }
 
-        //Act
-        var response = await client.PostAsJsonAsync("/api/blogposts", dto);
+        // Act
+        var response = await client.SendAsync(request);
 
-        //Assert
+        // Assert
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
@@ -97,19 +111,21 @@ public class BlogPostEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
     }
 
-    [Fact]
-    public async Task UpdateBlogPost_AsEditor_UpdatesExistingBlogPost()
+    [Theory]
+    [InlineData("editor@test.local", "Editor123!")]
+    [InlineData("admin@test.local", "Admin123!")]
+    public async Task UpdateBlogPost_AsEditorOrAdmin_UpdatesExistingBlogPost(string email, string password)
     {
         // Arrange
-        var client = await _factory.CreateAuthenticatedClientAsync("editor@test.local", "Editor123!");
+        var client = await _factory.CreateAuthenticatedClientAsync(email, password);
         var createRes = await client.PostAsJsonAsync("/api/blogposts",
-        new CreateBlogPostDto("Oude Blog", "Oude tekst"));
+            new CreateBlogPostDto("Oude Blog", "Oude tekst"));
         var created = await createRes.Content.ReadFromJsonAsync<BlogPostDto>();
         var updateDto = new UpdateBlogPostDto("Bijgewerkte Blog", "Nieuwe tekst");
-    
+
         // Act
         var updateRes = await client.PutAsJsonAsync($"/api/blogposts/{created!.Id}", updateDto);
-    
+
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, updateRes.StatusCode);
         var fetched = await client.GetFromJsonAsync<BlogPostDto>($"/api/blogposts/{created.Id}");
@@ -130,18 +146,20 @@ public class BlogPostEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    [Fact]
-    public async Task DeleteBlogPost_AsAdmin_RemovesBlogPost()
+    [Theory]
+    [InlineData("admin@test.local", "Admin123!")]
+    [InlineData("editor@test.local", "Editor123!")]
+    public async Task DeleteBlogPost_AsAdminOrEditor_RemovesBlogPost(string email, string password)
     {
         // Arrange
-        var client = await _factory.CreateAuthenticatedClientAsync("admin@test.local", "Admin123!");
+        var client = await _factory.CreateAuthenticatedClientAsync(email, password);
         var createRes = await client.PostAsJsonAsync("/api/blogposts",
             new CreateBlogPostDto("Te verwijderen blog", "Tekst"));
         var created = await createRes.Content.ReadFromJsonAsync<BlogPostDto>();
 
         // Act
         var deleteRes = await client.DeleteAsync($"/api/blogposts/{created!.Id}");
-    
+
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, deleteRes.StatusCode);
         var getRes = await client.GetAsync($"/api/blogposts/{created.Id}");

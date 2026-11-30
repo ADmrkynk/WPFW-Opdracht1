@@ -41,22 +41,32 @@ public class ProjectEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    [Fact]
-    public async Task CreateProject_Unauthenticated_ReturnsUnauthorized()
+    [Theory]
+    [InlineData("POST", "/api/projects")]
+    [InlineData("PUT", "/api/projects/1")]
+    [InlineData("DELETE", "/api/projects/1")]
+    public async Task WriteEndpoints_Unauthenticated_ReturnsUnauthorized(string method, string url)
     {
         // Arrange
         var client = _factory.CreateClientWithCookies();
-        var dto = new CreateProjectDto("Test", "Beschrijving", "Web", "https://github.com/test");
+        var request = new HttpRequestMessage(new HttpMethod(method), url);
+        if (method is "POST" or "PUT")
+        {
+            request.Content = JsonContent.Create(new CreateProjectDto("Test", "Beschrijving", "Web", "https://github.com/test"));
+        }
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/projects", dto);
+        var response = await client.SendAsync(request);
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    [Fact]
-    public async Task CreateProject_AsGast_ReturnsForbidden()
+    [Theory]
+    [InlineData("POST", "/api/projects")]
+    [InlineData("PUT", "/api/projects/1")]
+    [InlineData("DELETE", "/api/projects/1")]
+    public async Task WriteEndpoints_AsGast_ReturnsForbidden(string method, string url)
     {
         // Arrange
         var client = _factory.CreateClientWithCookies();
@@ -65,14 +75,19 @@ public class ProjectEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         await client.PostAsJsonAsync("/auth/register", new { email, password });
         await client.PostAsJsonAsync("/auth/login", new { email, password });
 
-        var dto = new CreateProjectDto("Gast Project", "Mag niet", "Web", "https://github.com/test");
+        var request = new HttpRequestMessage(new HttpMethod(method), url);
+        if (method is "POST" or "PUT")
+        {
+            request.Content = JsonContent.Create(new CreateProjectDto("Gast Project", "Mag niet", "Web", "https://github.com/test"));
+        }
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/projects", dto);
+        var response = await client.SendAsync(request);
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
+    
 
     [Theory]
     [InlineData("editor@test.local", "Editor123!")]
@@ -96,11 +111,13 @@ public class ProjectEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
     }
 
-    [Fact]
-    public async Task UpdateProject_AsEditor_UpdatesExistingProject()
+    [Theory]
+    [InlineData("editor@test.local", "Editor123!")]
+    [InlineData("admin@test.local", "Admin123!")]
+    public async Task UpdateProject_AsEditorOrAdmin_UpdatesExistingProject(string email, string password)
     {
         // Arrange
-        var client = await _factory.CreateAuthenticatedClientAsync("editor@test.local", "Editor123!");
+        var client = await _factory.CreateAuthenticatedClientAsync(email, password);
         var createRes = await client.PostAsJsonAsync("/api/projects",
             new CreateProjectDto("Oude Titel", "Oude desc", "Web", "https://github.com/oud"));
         var created = await createRes.Content.ReadFromJsonAsync<ProjectDto>();
@@ -130,11 +147,13 @@ public class ProjectEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    [Fact]
-    public async Task DeleteProject_AsAdmin_RemovesProject()
+    [Theory]
+    [InlineData("admin@test.local", "Admin123!")]
+    [InlineData("editor@test.local", "Editor123!")]
+    public async Task DeleteProject_AsAdminOrEditor_RemovesProject(string email, string password)
     {
         // Arrange
-        var client = await _factory.CreateAuthenticatedClientAsync("admin@test.local", "Admin123!");
+        var client = await _factory.CreateAuthenticatedClientAsync(email, password);
         var createRes = await client.PostAsJsonAsync("/api/projects",
             new CreateProjectDto("Te verwijderen", "Desc", "Web", "https://github.com/del"));
         var created = await createRes.Content.ReadFromJsonAsync<ProjectDto>();
