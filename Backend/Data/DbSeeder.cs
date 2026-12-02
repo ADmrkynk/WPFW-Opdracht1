@@ -12,6 +12,7 @@ public static class DbSeeder
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
 
+     //Aanmaak rollen
         string[] roles = [Roles.Gast, Roles.Editor, Roles.Admin];
         foreach (var role in roles)
         {
