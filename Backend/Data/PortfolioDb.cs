@@ -15,6 +15,7 @@ public sealed class PortfolioDb : IdentityDbContext<User>
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
+        //verplicht voor identity sleutels
         base.OnModelCreating(builder);
     }
 }

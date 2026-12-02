@@ -35,6 +35,7 @@ builder.Services.ConfigureApplicationCookie(options =>
     };
 });
 
+//verschil in rechten
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.CanEditPortfolio, policy =>
         policy.RequireRole(Roles.Editor, Roles.Admin));
@@ -77,4 +78,6 @@ app.MapProjectEndpoints();
 app.MapBlogPostEndpoints();
 
 app.Run();
+
+//nodig om webapplicationfactory aan te kunnen roepen voor testing
 public partial class Program { }
