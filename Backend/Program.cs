@@ -5,6 +5,8 @@ using Backend.Models;
 using Backend.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Antiforgery;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,8 +23,17 @@ builder.Services.AddIdentity<User, IdentityRole>()
     .AddEntityFrameworkStores<PortfolioDb>()
     .AddDefaultTokenProviders();
 
+var securePolicy = builder.Environment.IsDevelopment()
+    ? CookieSecurePolicy.SameAsRequest
+    : CookieSecurePolicy.Always;
+
 builder.Services.ConfigureApplicationCookie(options =>
 {
+    options.Cookie.Name = "Portfolio.Session";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = securePolicy;
+    options.ExpireTimeSpan = TimeSpan.FromHours(2);
     options.Events.OnRedirectToLogin = context =>
     {
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -33,6 +44,19 @@ builder.Services.ConfigureApplicationCookie(options =>
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return Task.CompletedTask;
     };
+});
+
+builder.Services.AddDataProtection()
+    .SetApplicationName("Portfolio")
+    .PersistKeysToDbContext<PortfolioDb>();
+
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.Name = "Portfolio.Antiforgery";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = securePolicy;
 });
 
 //verschil in rechten
@@ -61,6 +85,25 @@ try {
 
 await DbSeeder.SeedAsync(app.Services, app.Configuration);
 
+if (builder.Configuration["grant-user"] is { } grantEmail)
+{
+    var grantRole = builder.Configuration["grant-role"];
+    if (grantRole is not (Roles.Editor or Roles.Admin))
+    {
+        throw new InvalidOperationException("Kies Editor of Admin als --grant-role.");
+    }
+    var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+    var targetUser = await userManager.FindByEmailAsync(grantEmail)
+        ?? throw new InvalidOperationException("Registreer dit account eerst via de website.");
+    var roleResult = await userManager.AddToRoleAsync(targetUser, grantRole);
+    if (!roleResult.Succeeded)
+    {
+        throw new InvalidOperationException("Rol toekennen is mislukt.");
+    }
+    Console.WriteLine($"Rol {grantRole} toegekend aan {grantEmail}. Log opnieuw in.");
+    return;
+}
+
 // Swagger UI configureren
 if (app.Environment.IsDevelopment())
 {
@@ -72,6 +115,12 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapGet("/api/security/csrf", (HttpContext context, IAntiforgery antiforgery) =>
+{
+    var tokens = antiforgery.GetAndStoreTokens(context);
+    return Results.Ok(new { token = tokens.RequestToken });
+});
 
 app.MapAuthEndpoints();
 app.MapProjectEndpoints();

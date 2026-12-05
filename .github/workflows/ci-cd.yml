@@ -1,0 +1,130 @@
+name: CI/CD Portfolio
+
+on:
+  push:
+    branches: [main, opdracht-6]
+  pull_request:
+    branches: [main, opdracht-6]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore dependencies
+        run: dotnet restore Portfolio.sln
+
+      - name: Run backend tests
+        run: dotnet test Backend.Tests/Backend.Tests.csproj --no-restore --configuration Release
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: Frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: Frontend
+        run: npm run build
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && vars.ENABLE_AZURE_DEPLOYMENT == 'true'
+    runs-on: ubuntu-latest
+    environment: azure
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine image tag
+        id: meta
+        run: echo "tag=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Login to Azure Container Registry
+        run: az acr login --name "${{ vars.ACR_NAME }}"
+
+      - name: Build and push API image
+        run: |
+          docker build -f Backend/Dockerfile --build-arg API_PROJECT=Backend/Backend.csproj \
+            -t "${{ vars.ACR_LOGIN_SERVER }}/portfolio-api:${{ steps.meta.outputs.tag }}" \
+            -t "${{ vars.ACR_LOGIN_SERVER }}/portfolio-api:latest" .
+          docker push "${{ vars.ACR_LOGIN_SERVER }}/portfolio-api:${{ steps.meta.outputs.tag }}"
+          docker push "${{ vars.ACR_LOGIN_SERVER }}/portfolio-api:latest"
+
+      - name: Build and push Web image
+        run: |
+          docker build -f Frontend/Dockerfile \
+            -t "${{ vars.ACR_LOGIN_SERVER }}/portfolio-web:${{ steps.meta.outputs.tag }}" \
+            -t "${{ vars.ACR_LOGIN_SERVER }}/portfolio-web:latest" .
+          docker push "${{ vars.ACR_LOGIN_SERVER }}/portfolio-web:${{ steps.meta.outputs.tag }}"
+          docker push "${{ vars.ACR_LOGIN_SERVER }}/portfolio-web:latest"
+
+  deploy:
+    needs: publish
+    if: github.event_name == 'push' && vars.ENABLE_AZURE_DEPLOYMENT == 'true'
+    runs-on: ubuntu-latest
+    environment: azure
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install dotnet-ef and build migration bundle
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.*
+          dotnet ef migrations bundle --project Backend/Backend.csproj --output ./efbundle --self-contained -r linux-x64 --force
+
+      - name: Apply database migrations
+        run: ./efbundle --connection "${{ secrets.DB_CONNECTION }}"
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Update API Container App
+        run: |
+          az containerapp update \
+            --name "${{ vars.API_APP_NAME }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --image "${{ vars.ACR_LOGIN_SERVER }}/portfolio-api:${{ needs.publish.outputs.image_tag }}"
+
+      - name: Update Web Container App
+        run: |
+          az containerapp update \
+            --name "${{ vars.WEB_APP_NAME }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --image "${{ vars.ACR_LOGIN_SERVER }}/portfolio-web:${{ needs.publish.outputs.image_tag }}"
+

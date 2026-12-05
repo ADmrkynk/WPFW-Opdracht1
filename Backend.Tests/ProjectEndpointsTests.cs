@@ -72,8 +72,8 @@ public class ProjectEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         var client = _factory.CreateClientWithCookies();
         var email = $"gast_proj_{Guid.NewGuid()}@test.local";
         const string password = "Password123!";
-        await client.PostAsJsonAsync("/auth/register", new { email, password });
-        await client.PostAsJsonAsync("/auth/login", new { email, password });
+        await _factory.PostWithCsrfAsync(client, "/auth/register", new { email, password });
+        await _factory.PostWithCsrfAsync(client, "/auth/login", new { email, password });
 
         var request = new HttpRequestMessage(new HttpMethod(method), url);
         if (method is "POST" or "PUT")
@@ -82,7 +82,7 @@ public class ProjectEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         }
 
         // Act
-        var response = await client.SendAsync(request);
+        var response = await _factory.SendWithCsrfAsync(client, request);
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -99,7 +99,7 @@ public class ProjectEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         var dto = new CreateProjectDto("Portfolio API", "Beveiligd project", "Backend", "https://github.com/test");
 
         // Act
-        var response = await client.PostAsJsonAsync("/api/projects", dto);
+        var response = await _factory.PostWithCsrfAsync(client, "/api/projects", dto);
 
         // Assert
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -118,14 +118,14 @@ public class ProjectEndpointsTests : IClassFixture<CustomWebApplicationFactory>
     {
         // Arrange
         var client = await _factory.CreateAuthenticatedClientAsync(email, password);
-        var createRes = await client.PostAsJsonAsync("/api/projects",
+        var createRes = await _factory.PostWithCsrfAsync(client, "/api/projects",
             new CreateProjectDto("Oude Titel", "Oude desc", "Web", "https://github.com/oud"));
         var created = await createRes.Content.ReadFromJsonAsync<ProjectDto>();
 
         var updateDto = new UpdateProjectDto("Nieuwe Titel", "Nieuwe desc", "API", "https://github.com/nieuw");
 
         // Act
-        var updateRes = await client.PutAsJsonAsync($"/api/projects/{created!.Id}", updateDto);
+        var updateRes = await _factory.PutWithCsrfAsync(client, $"/api/projects/{created!.Id}", updateDto);
 
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, updateRes.StatusCode);
@@ -141,7 +141,7 @@ public class ProjectEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         var updateDto = new UpdateProjectDto("Titel", "Desc", "API", "https://github.com/x");
 
         // Act
-        var response = await client.PutAsJsonAsync("/api/projects/99999", updateDto);
+        var response = await _factory.PutWithCsrfAsync(client, "/api/projects/99999", updateDto);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -154,17 +154,31 @@ public class ProjectEndpointsTests : IClassFixture<CustomWebApplicationFactory>
     {
         // Arrange
         var client = await _factory.CreateAuthenticatedClientAsync(email, password);
-        var createRes = await client.PostAsJsonAsync("/api/projects",
+        var createRes = await _factory.PostWithCsrfAsync(client, "/api/projects",
             new CreateProjectDto("Te verwijderen", "Desc", "Web", "https://github.com/del"));
         var created = await createRes.Content.ReadFromJsonAsync<ProjectDto>();
 
         // Act
-        var deleteRes = await client.DeleteAsync($"/api/projects/{created!.Id}");
+        var deleteRes = await _factory.DeleteWithCsrfAsync(client, $"/api/projects/{created!.Id}");
 
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, deleteRes.StatusCode);
         var getRes = await client.GetAsync($"/api/projects/{created.Id}");
         Assert.Equal(HttpStatusCode.NotFound, getRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateProject_WithoutCsrfToken_ReturnsBadRequest()
+    {
+        // Arrange
+        var client = await _factory.CreateAuthenticatedClientAsync("editor@test.local", "Editor123!");
+        var dto = new CreateProjectDto("Zonder CSRF", "Moet geblokkeerd worden", "Backend", "https://github.com/test");
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/projects", dto);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 }
 

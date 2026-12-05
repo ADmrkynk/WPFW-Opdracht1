@@ -21,7 +21,7 @@ public class AuthTests : IClassFixture<CustomWebApplicationFactory>
         var email = $"gast_{Guid.NewGuid()}@test.local";
 
         // Act
-        var response = await client.PostAsJsonAsync("/auth/register", new
+        var response = await _factory.PostWithCsrfAsync(client, "/auth/register", new
         {
             email,
             password = "Password123!"
@@ -41,7 +41,7 @@ public class AuthTests : IClassFixture<CustomWebApplicationFactory>
         var client = _factory.CreateClientWithCookies();
 
         // Act
-        var response = await client.PostAsJsonAsync("/auth/register", new
+        var response = await _factory.PostWithCsrfAsync(client, "/auth/register", new
         {
             email = "",
             password = ""
@@ -58,10 +58,10 @@ public class AuthTests : IClassFixture<CustomWebApplicationFactory>
         var client = _factory.CreateClientWithCookies();
         var email = $"login_{Guid.NewGuid()}@test.local";
         const string password = "Password123!";
-        await client.PostAsJsonAsync("/auth/register", new { email, password });
+        await _factory.PostWithCsrfAsync(client, "/auth/register", new { email, password });
 
         // Act
-        var loginResponse = await client.PostAsJsonAsync("/auth/login", new { email, password });
+        var loginResponse = await _factory.PostWithCsrfAsync(client, "/auth/login", new { email, password });
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
@@ -80,7 +80,7 @@ public class AuthTests : IClassFixture<CustomWebApplicationFactory>
         var client = _factory.CreateClientWithCookies();
 
         // Act
-        var response = await client.PostAsJsonAsync("/auth/login", new
+        var response = await _factory.PostWithCsrfAsync(client, "/auth/login", new
         {
             email = "editor@test.local",
             password = "FoutWachtwoord123!"

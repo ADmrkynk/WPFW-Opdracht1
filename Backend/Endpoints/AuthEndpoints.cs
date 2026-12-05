@@ -10,8 +10,8 @@ public static class AuthEndpoints
 {
     public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        var auth = app.MapGroup("/auth").WithTags("Auth");
-
+        var auth = app.MapGroup("/auth").WithTags("Auth").AddEndpointFilter<CsrfEndpointFilter>();
+        
         auth.MapPost("/register", async (
             RegisterRequest request,
             UserManager<User> userManager,
