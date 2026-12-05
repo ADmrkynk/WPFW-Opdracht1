@@ -1,6 +1,6 @@
-# WPFW - Portfolio Backend (Opdracht 4)
+# WPFW - Portfolio Fullstack (Opdracht 4 & 5)
 
-Backend Web API voor het persoonlijke portfolio, gebouwd met **ASP.NET Core Web API**, **Entity Framework Core (EF Core)**, **ASP.NET Core Identity**, **SQL Server** en **xUnit**.
+Fullstack portfolio-applicatie bestaande uit een **React + Vite** frontend (`Frontend/`), een beveiligde **ASP.NET Core Web API** (`Backend/`) met **EF Core**, **ASP.NET Core Identity** en **SQL Server**, en een **xUnit**-testproject (`Backend.Tests/`).
 
 ---
 
@@ -142,6 +142,40 @@ Voer vanuit de hoofdmap van de repository uit:
 ```bash
 dotnet test
 ```
+
+---
+
+## Frontend starten & Lokale Koppeling (Opdracht 5)
+
+De React-frontend staat in `Frontend/` en is gebouwd met **Vite** en **React Router** (`react-router-dom`).
+
+### 1. Lokaal opstarten (Frontend + API + SQL Server)
+1. Start **SQL Server** (bijv. via Docker: `docker start sqlserver`).
+2. Start de **Backend API** in een eerste terminal:
+   ```bash
+   cd Backend
+   dotnet run
+   ```
+   De API luistert op `http://localhost:5009`. Bij opstarten worden EF Core-migraties toegepast en seedt `DbSeeder` de rollen (`Gast`, `Editor`, `Admin`), eventuele lokale testaccounts uit `user-secrets`, en initiële portfolio-projecten en blogposts.
+3. Start de **React Frontend** in een tweede terminal:
+   ```bash
+   cd Frontend
+   npm install
+   npm run dev
+   ```
+   Open de applicatie op `http://localhost:5173/`.
+
+### 2. Hoe Frontend, API en Database lokaal samenwerken
+* Alle `fetch`-aanroepen staan gescheiden van de React-componenten in `Frontend/src/api/` (`client.js`, `authApi.js`, `projectsApi.js`, `blogPostsApi.js`) en sturen `credentials: 'include'` mee.
+* In `Frontend/vite.config.js` is een **Vite-proxy** ingesteld die verzoeken naar `/api/*` en `/auth/*` doorstuurt naar `http://localhost:5009`. Hierdoor delen frontend en backend lokaal hetzelfde origin (`localhost:5173`), zodat Identity-cookies zonder CORS-conflicten werken.
+* Na een paginaverversing (`F5`) vraagt `AuthContext` via `GET /auth/me` aan de API of de gebruiker nog is ingelogd en welke rol (`Gast`, `Editor`, `Admin`) die heeft. Wachtwoorden of tokens worden nooit in `localStorage` of frontendcode opgeslagen.
+* Detailpagina's (`/projects/:id`, `/blogposts/:id`) gebruiken een `AbortController` in `useEffect` om oude verzoeken af te breken als de bezoeker snel tussen items wisselt.
+
+### 3. Aandachtspunten voor Cookie- en CSRF-instellingen bij Deployment
+Wanneer frontend en API later op aparte domeinen/subdomeinen worden gedeployed (zonder lokale Vite-proxy), zijn de volgende beveiligingsinstellingen nodig:
+* **HTTPS & `Secure` cookies:** Stel `Cookie.SecurePolicy = CookieSecurePolicy.Always` in en houd `HttpOnly = true` aan zodat JavaScript (XSS) de authenticatiecookie niet kan uitlezen.
+* **Cross-site cookies (`SameSite` & CORS):** Als frontend en API op verschillende origins draaien, moet in `Program.cs` expliciet CORS worden geconfigureerd (`WithOrigins("https://jouw-frontend-domein").AllowCredentials()`) en moet `Cookie.SameSite = SameSiteMode.None` (samen met `Secure`) worden gebruikt. Nog veiliger is frontend en API onder hetzelfde domein achter een reverse proxy te hosten met `SameSite = SameSiteMode.Lax` of `Strict`.
+* **CSRF-beveiliging:** Omdat browsers cookies automatisch meesturen bij cross-site requests, moeten schrijfacties (`POST`, `PUT`, `DELETE`) in productie beschermd worden tegen CSRF — bijvoorbeeld met ASP.NET Core Antiforgery-tokens (`X-CSRF-TOKEN` header + antiforgery-cookie) of `SameSite=Strict`/`Lax` achter hetzelfde domein.
 
 ---
 
