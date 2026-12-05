@@ -101,7 +101,7 @@ jobs:
 
       - name: Restore backend and build migration bundle
         run: |
-          dotnet restore Backend/Backend.csproj
+          dotnet restore Backend/Backend.csproj -r linux-x64
           dotnet tool install --global dotnet-ef --version 10.*
           dotnet ef migrations bundle --project Backend/Backend.csproj --output ./efbundle --self-contained -r linux-x64 --force
 
