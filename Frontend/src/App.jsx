@@ -27,7 +27,7 @@ export default function App() {
         </Routes>
       </main>
       <footer className="site-footer">
-        <p>Gemaakt door Arda Demirkaynak - 2026 | Versie 2.0 (Live op Azure)</p>
+        <p>Gemaakt door Arda Demirkaynak - 2026</p>
       </footer>
     </div>
   );
