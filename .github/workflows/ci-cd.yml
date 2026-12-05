@@ -46,7 +46,7 @@ jobs:
 
   publish:
     needs: verify
-    if: github.event_name == 'push' && vars.ENABLE_AZURE_DEPLOYMENT == 'true'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.ENABLE_AZURE_DEPLOYMENT == 'true'
     runs-on: ubuntu-latest
     environment: azure
     outputs:
@@ -87,7 +87,7 @@ jobs:
 
   deploy:
     needs: publish
-    if: github.event_name == 'push' && vars.ENABLE_AZURE_DEPLOYMENT == 'true'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.ENABLE_AZURE_DEPLOYMENT == 'true'
     runs-on: ubuntu-latest
     environment: azure
     steps:
