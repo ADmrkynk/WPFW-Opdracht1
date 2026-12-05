@@ -12,3 +12,12 @@ obj/
 
 # macOS
 .DS_Store
+
+# Frontend
+**/node_modules/
+**/dist/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
