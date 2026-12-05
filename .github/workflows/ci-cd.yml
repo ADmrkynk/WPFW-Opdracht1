@@ -99,8 +99,9 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      - name: Install dotnet-ef and build migration bundle
+      - name: Restore backend and build migration bundle
         run: |
+          dotnet restore Backend/Backend.csproj
           dotnet tool install --global dotnet-ef --version 10.*
           dotnet ef migrations bundle --project Backend/Backend.csproj --output ./efbundle --self-contained -r linux-x64 --force
 
