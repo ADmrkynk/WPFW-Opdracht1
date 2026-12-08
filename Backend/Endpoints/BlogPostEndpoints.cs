@@ -8,8 +8,7 @@ public static class BlogPostEndpoints
 {
     public static RouteGroupBuilder MapBlogPostEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/blogposts").WithTags("BlogPosts");
-
+      var group = app.MapGroup("/api/blogposts").WithTags("BlogPosts").AddEndpointFilter<CsrfEndpointFilter>();
         group.MapGet("", async (IBlogPostService service, CancellationToken ct) =>
         {
             var blogPosts = await service.GetAllAsync(ct);

@@ -8,14 +8,11 @@ public static class ProjectEndpoints
 {
     public static RouteGroupBuilder MapProjectEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/projects").WithTags("Projects");
+        var group = app.MapGroup("/api/projects").WithTags("Projects").AddEndpointFilter<CsrfEndpointFilter>();
 
         group.MapGet("", async (IProjectService service, CancellationToken ct) =>
-        {
-            var projects = await service.GetAllAsync(ct);
-            return TypedResults.Ok(projects);
-        })
-        .WithName("GetAllProjects");
+            TypedResults.Ok(await service.GetAllAsync(ct)))
+            .WithName("GetProjects");
 
         group.MapGet("/{id:int}", async (int id, IProjectService service, CancellationToken ct) =>
         {
