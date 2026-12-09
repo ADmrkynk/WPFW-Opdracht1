@@ -41,12 +41,53 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         });
     }
 
+    public async Task<string> GetCsrfTokenAsync(HttpClient client)
+    {
+        var response = await client.GetAsync("/api/security/csrf");
+        response.EnsureSuccessStatusCode();
+        var payload = await response.Content.ReadFromJsonAsync<CsrfTokenResponse>();
+        return payload!.Token;
+    }
+
+    public async Task<HttpResponseMessage> SendWithCsrfAsync(HttpClient client, HttpRequestMessage request)
+    {
+        var token = await GetCsrfTokenAsync(client);
+        request.Headers.Add("X-CSRF-TOKEN", token);
+        return await client.SendAsync(request);
+    }
+
+    public Task<HttpResponseMessage> PostWithCsrfAsync<T>(HttpClient client, string url, T body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = JsonContent.Create(body)
+        };
+        return SendWithCsrfAsync(client, request);
+    }
+
+    public Task<HttpResponseMessage> PutWithCsrfAsync<T>(HttpClient client, string url, T body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Put, url)
+        {
+            Content = JsonContent.Create(body)
+        };
+        return SendWithCsrfAsync(client, request);
+    }
+
+    public Task<HttpResponseMessage> DeleteWithCsrfAsync(HttpClient client, string url)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Delete, url);
+        return SendWithCsrfAsync(client, request);
+    }
+
     public async Task<HttpClient> CreateAuthenticatedClientAsync(string email, string password)
     {
         var client = CreateClientWithCookies();
-        var response = await client.PostAsJsonAsync("/auth/login", new { email, password });
+        var response = await PostWithCsrfAsync(client, "/auth/login", new { email, password });
         response.EnsureSuccessStatusCode();
         return client;
     }
+
+    private sealed record CsrfTokenResponse(string Token);
 }
 

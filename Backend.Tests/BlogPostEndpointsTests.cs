@@ -73,8 +73,8 @@ public class BlogPostEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         var client = _factory.CreateClientWithCookies();
         var email = $"gast_blog_{Guid.NewGuid()}@test.local";
         const string password = "Password123!";
-        await client.PostAsJsonAsync("/auth/register", new { email, password });
-        await client.PostAsJsonAsync("/auth/login", new { email, password });
+        await _factory.PostWithCsrfAsync(client, "/auth/register", new { email, password });
+        await _factory.PostWithCsrfAsync(client, "/auth/login", new { email, password });
 
         var request = new HttpRequestMessage(new HttpMethod(method), url);
         if (method is "POST" or "PUT")
@@ -83,7 +83,7 @@ public class BlogPostEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         }
 
         // Act
-        var response = await client.SendAsync(request);
+        var response = await _factory.SendWithCsrfAsync(client, request);
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -99,7 +99,7 @@ public class BlogPostEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         var dto = new CreateBlogPostDto ("Identity in .NET", "Uitleg over cookies en rollen.");
 
         //Act
-        var response = await client.PostAsJsonAsync("/api/blogposts", dto);
+        var response = await _factory.PostWithCsrfAsync(client, "/api/blogposts", dto);
 
         //Assert
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -118,13 +118,13 @@ public class BlogPostEndpointsTests : IClassFixture<CustomWebApplicationFactory>
     {
         // Arrange
         var client = await _factory.CreateAuthenticatedClientAsync(email, password);
-        var createRes = await client.PostAsJsonAsync("/api/blogposts",
+        var createRes = await _factory.PostWithCsrfAsync(client, "/api/blogposts",
             new CreateBlogPostDto("Oude Blog", "Oude tekst"));
         var created = await createRes.Content.ReadFromJsonAsync<BlogPostDto>();
         var updateDto = new UpdateBlogPostDto("Bijgewerkte Blog", "Nieuwe tekst");
 
         // Act
-        var updateRes = await client.PutAsJsonAsync($"/api/blogposts/{created!.Id}", updateDto);
+        var updateRes = await _factory.PutWithCsrfAsync(client, $"/api/blogposts/{created!.Id}", updateDto);
 
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, updateRes.StatusCode);
@@ -140,7 +140,7 @@ public class BlogPostEndpointsTests : IClassFixture<CustomWebApplicationFactory>
         var updateDto = new UpdateBlogPostDto("Titel", "Tekst");
 
         // Act
-        var response = await client.PutAsJsonAsync("/api/blogposts/99999", updateDto);
+        var response = await _factory.PutWithCsrfAsync(client, "/api/blogposts/99999", updateDto);
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -153,12 +153,12 @@ public class BlogPostEndpointsTests : IClassFixture<CustomWebApplicationFactory>
     {
         // Arrange
         var client = await _factory.CreateAuthenticatedClientAsync(email, password);
-        var createRes = await client.PostAsJsonAsync("/api/blogposts",
+        var createRes = await _factory.PostWithCsrfAsync(client, "/api/blogposts",
             new CreateBlogPostDto("Te verwijderen blog", "Tekst"));
         var created = await createRes.Content.ReadFromJsonAsync<BlogPostDto>();
 
         // Act
-        var deleteRes = await client.DeleteAsync($"/api/blogposts/{created!.Id}");
+        var deleteRes = await _factory.DeleteWithCsrfAsync(client, $"/api/blogposts/{created!.Id}");
 
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, deleteRes.StatusCode);
