@@ -4,6 +4,23 @@ import * as blogPostsApi from '../api/blogPostsApi';
 import BlogPostForm from '../components/BlogPostForm';
 import { useAuth } from '../context/AuthContext';
 
+function getFirstParagraphPreview(content, maxLength = 260) {
+  if (!content) return '';
+  const paragraphs = content
+    .split(/\r?\n\s*\r?\n|\r?\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const firstParagraph = paragraphs[0] ?? '';
+  if (firstParagraph.length <= maxLength) {
+    return paragraphs.length > 1 ? `${firstParagraph}...` : firstParagraph;
+  }
+
+  const trimmed = firstParagraph.slice(0, maxLength);
+  const lastSpace = trimmed.lastIndexOf(' ');
+  return `${(lastSpace > 0 ? trimmed.slice(0, lastSpace) : trimmed)}...`;
+}
+
 export default function BlogPostsPage() {
   const { canEdit } = useAuth();
 
@@ -142,7 +159,7 @@ export default function BlogPostsPage() {
                   })}
                 </time>
               </p>
-              <p>{post.content}</p>
+              <p>{getFirstParagraphPreview(post.content)}</p>
               <div className="card-actions">
                 <Link to={`/blogposts/${post.id}`} className="back-link">
                   Lees het hele artikel &rarr;

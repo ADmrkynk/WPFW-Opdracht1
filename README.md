@@ -1,4 +1,4 @@
-# WPFW - Portfolio Fullstack (Opdracht 4 & 5)
+# WPFW - Portfolio Fullstack (Opdracht 4, 5 & 6)
 
 Fullstack portfolio-applicatie bestaande uit een **React + Vite** frontend (`Frontend/`), een beveiligde **ASP.NET Core Web API** (`Backend/`) met **EF Core**, **ASP.NET Core Identity** en **SQL Server**, en een **xUnit**-testproject (`Backend.Tests/`).
 
@@ -200,3 +200,37 @@ Wanneer frontend en API later op aparte domeinen/subdomeinen worden gedeployed (
 * `POST /api/blogposts` - **Alleen `Editor` of `Admin` (`CanEditPortfolio`):** Nieuw blogbericht aanmaken (`201 Created`, `401 Unauthorized` of `403 Forbidden`)
 * `PUT /api/blogposts/{id}` - **Alleen `Editor` of `Admin` (`CanEditPortfolio`):** Bestaand blogbericht wijzigen (`204 NoContent`, `404 Not Found`, `401` of `403`)
 * `DELETE /api/blogposts/{id}` - **Alleen `Editor` of `Admin` (`CanEditPortfolio`):** Blogbericht verwijderen (`204 NoContent`, `404 Not Found`, `401` of `403`)
+
+---
+
+## Opdracht 6: Docker Compose, CI/CD & Azure Deployment
+
+### 1. Lokaal draaien met Docker Compose
+De volledige stack (`db`, `api`, `web`) is te starten via `compose.yaml`:
+1. Kopieer `.env.example` naar `.env` en vul `MSSQL_SA_PASSWORD` in (`.env` staat in `.gitignore` en wordt nooit gecommit).
+2. Start de containers:
+   ```bash
+   docker compose up -d --build
+   ```
+3. Open `http://localhost:8080`. Nginx (`Frontend/nginx/default.conf.template`) serveert de React-build en proxy't `/api/*` en `/auth/*` naar de interne API-container (`http://api:8080`). Alle andere paden vallen terug op `index.html` zodat React-routes bij verversen (`F5`) blijven werken.
+4. De SQL Server-data staat op een **named volume** (`portfolio-data:/var/opt/mssql`), zodat gegevens bewaard blijven bij `docker compose up -d --force-recreate`.
+
+### 2. Productiebeveiliging & Rollenbeheer
+* **Data Protection Keys:** Sleutels worden via `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` opgeslagen in de `DataProtectionKeys`-tabel van `PortfolioDb`, zodat sessiecookies geldig blijven na herstarts/nieuwe revisies.
+* **Cookies & ForwardedHeaders:** `Portfolio.Session` gebruikt `HttpOnly = true`, `SameSite = Lax` en in productie `CookieSecurePolicy.Always`. `UseForwardedHeaders()` verwerkt `X-Forwarded-Proto` achter de Azure Container Apps proxy.
+* **CSRF-bescherming:** Schrijfverzoeken (`POST`, `PUT`, `PATCH`, `DELETE`) op `/auth`, `/api/projects` en `/api/blogposts` vereisen een geldig `X-CSRF-TOKEN` (opgehaald via `GET /api/security/csrf`) dat wordt gevalideerd door `CsrfEndpointFilter`.
+* **Rol toekennen via CLI:** Registreer een gebruiker via de website en ken daarna een rol toe:
+  ```bash
+  # Lokaal (Docker Compose)
+  docker compose exec api dotnet Backend.dll --grant-user jouw@email.nl --grant-role Admin
+
+  # Live (Azure Container Apps)
+  az containerapp exec --name ca-portfolio-api --resource-group rg-portfolio-prod --command "dotnet Backend.dll --grant-user jouw@email.nl --grant-role Admin"
+  ```
+
+### 3. CI/CD Pipeline & Azure Deployment
+* **Workflow (`.github/workflows/ci-cd.yml`):**
+  1. `verify`: Draait alle 35 xUnit-integratietests (`dotnet test`) en bouwt de React-frontend (`npm run build`). Bij een fout worden `publish` en `deploy` geblokkeerd.
+  2. `publish`: Bouwt en pusht de 2 applicatie-images (`portfolio-api` en `portfolio-web`; `Backend.Tests` wordt niet gedeployed) naar Azure Container Registry via OIDC (`azure/login@v2`).
+  3. `deploy`: Bouwt een EF Core migration bundle (`./efbundle`), past migraties toe op Azure SQL Database (`PortfolioDb`, met een tijdelijke runner-firewallregel die na afloop weer wordt verwijderd) en werkt beide Azure Container Apps bij (`ca-portfolio-api` met `internal` ingress en `ca-portfolio-web` met `external` ingress).
+* **Live URL:** `https://ca-portfolio-web.lemonsea-e1466378.northeurope.azurecontainerapps.io`
